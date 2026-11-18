@@ -1,17 +1,17 @@
-// src/app/modules/news/AddCardsForm.tsx
-
 import React, { useEffect, useState } from 'react';
 import { useFormik } from 'formik';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Button, Paper, Typography, Box, IconButton } from '@mui/material';
 import { SimpleStoryCardModal } from './StoryCardModal';
-import { IStoryCard, storyInitialValues, storySchema } from './CreateNewsFormDetails.ts';
+import { IStoryCard, adSchema } from './CreateNewsFormDetails.ts';
 import { KTIcon } from '../../../../_metronic/helpers';
 import client from '../../../modules/service/network.ts';
 
 interface IAddPayload {
     storyCards: IStoryCard[];
+    adRepeatCount: number;
+    newsInterval: number;
 }
 
 const AddCardsForm: React.FC = () => {
@@ -22,9 +22,12 @@ const AddCardsForm: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [cardToEdit, setCardToEdit] = useState<IStoryCard | null>(null);
 
-    const [initData, setInitData] = useState<IAddPayload>({ storyCards: [] });
+    const [initData, setInitData] = useState<IAddPayload>({ 
+        storyCards: [], 
+        adRepeatCount: 5,
+        newsInterval: 5
+    });
 
-    // Load existing add if editing
     useEffect(() => {
         if (id) {
             setLoading(true);
@@ -41,7 +44,11 @@ const AddCardsForm: React.FC = () => {
                             });
                         });
                     }
-                    setInitData({ storyCards: cards });
+                    setInitData({ 
+                        storyCards: cards, 
+                        adRepeatCount: data.adRepeatCount || 5,
+                        newsInterval: data.newsInterval || 5
+                    });
                 })
                 .catch((error) => {
                     console.error("Error fetching add details:", error);
@@ -51,13 +58,13 @@ const AddCardsForm: React.FC = () => {
                     setLoading(false);
                 });
         } else {
-            setInitData({ storyCards: [] });
+            setInitData({ storyCards: [], adRepeatCount: 5, newsInterval: 5 });
         }
     }, [id]);
 
     const formik = useFormik<IAddPayload>({
         initialValues: initData,
-        validationSchema: storySchema,
+        validationSchema: adSchema,
         enableReinitialize: true,
         onSubmit: async (values) => {
             setLoading(true);
@@ -69,11 +76,12 @@ const AddCardsForm: React.FC = () => {
                     bannerImage: null,
                     video: null,
                     isAd: true,
+                    adRepeatCount: values.adRepeatCount,
+                    newsInterval: values.newsInterval,
                 };
 
                 console.log("Submitting add payload:", payload);
 
-                // ✅ Always pass notify=false to avoid notification
                 const response = id
                     ? await client.put(`/news/${id}?notify=false`, payload)
                     : await client.post(`/news?notify=false`, payload);
@@ -86,7 +94,6 @@ const AddCardsForm: React.FC = () => {
                 }
             } catch (error: any) {
                 console.error("Error saving add:", error);
-                // Show more specific error if available
                 const message = error?.response?.data?.message || error.message || "An error occurred while saving the add.";
                 toast.error(message);
             } finally {
@@ -175,6 +182,49 @@ const AddCardsForm: React.FC = () => {
                                 </Box>
                             </Paper>
                         ))}
+                    </div>
+
+                    {/* ✅ యాడ్ రిపీట్ కౌంట్ */}
+                    <div className="mt-4">
+                        <label className="form-label fw-bold">Number of times to show this Ad</label>
+                        <input
+                            type="number"
+                            className="form-control form-control-lg form-control-solid"
+                            min={1}
+                            max={20}
+                            value={formik.values.adRepeatCount}
+                            onChange={formik.handleChange}
+                            name="adRepeatCount"
+                            onBlur={formik.handleBlur}
+                        />
+                        {formik.touched.adRepeatCount && formik.errors.adRepeatCount && (
+                            <div className="fv-help-block text-danger mt-1">
+                                {formik.errors.adRepeatCount as string}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* ✅ ఎన్ని న్యూస్ తర్వాత యాడ్ */}
+                    <div className="mt-4">
+                        <label className="form-label fw-bold">Show Ad after how many News?</label>
+                        <input
+                            type="number"
+                            className="form-control form-control-lg form-control-solid"
+                            min={1}
+                            max={20}
+                            value={formik.values.newsInterval}
+                            onChange={formik.handleChange}
+                            name="newsInterval"
+                            onBlur={formik.handleBlur}
+                        />
+                        {formik.touched.newsInterval && formik.errors.newsInterval && (
+                            <div className="fv-help-block text-danger mt-1">
+                                {formik.errors.newsInterval as string}
+                            </div>
+                        )}
+                        <div className="text-muted mt-1">
+                            Example: 5 means Ad will appear after every 5 news items.
+                        </div>
                     </div>
                 </div>
                 <div

@@ -645,7 +645,6 @@
 
 // export { AllNews };
 
-
 // src/app/pages/news/view-news/AllNews.tsx
 import React, { useState, useEffect } from "react";
 import {
@@ -675,6 +674,8 @@ import {
   CardActions,
 } from "@mui/material/";
 import CloseIcon from "@mui/icons-material/Close";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteIcon from "@mui/icons-material/Delete";
 import ViewModuleIcon from "@mui/icons-material/ViewModule";
 import ViewListIcon from "@mui/icons-material/ViewList";
 import KeyboardArrowLeft from "@mui/icons-material/KeyboardArrowLeft";
@@ -702,12 +703,15 @@ import {
 } from "../../../../utils/GetYoutubeLink";
 import { moveToTrash, isInTrash } from "../../../modules/service/trashService";
 
-// AdCard - supports both formats (storyCards or bannerImages)
-const AdCard: React.FC<{ ad: any }> = ({ ad }) => {
+// AdCard with Edit and Delete buttons
+const AdCard: React.FC<{
+  ad: any;
+  onEdit: () => void;
+  onDelete: () => void;
+}> = ({ ad, onEdit, onDelete }) => {
   let imageUrl = toAbsoluteUrl("/media/image-not-found.png");
   let title = "Advertisement";
   let description = "";
-  let link = "";
 
   if (ad.storyCards && ad.storyCards.length > 0) {
     const firstCard = ad.storyCards[0];
@@ -718,21 +722,11 @@ const AdCard: React.FC<{ ad: any }> = ({ ad }) => {
         : firstCard.description
       : "Advertisement";
     description = firstCard.description || "";
-    link = firstCard.description || "";
-  } else if (ad.bannerImages && ad.bannerImages.length > 0) {
-    imageUrl = ad.bannerImages[0] || toAbsoluteUrl("/media/image-not-found.png");
-    title = ad.link
-      ? ad.link.length > 50
-        ? ad.link.substring(0, 50) + "..."
-        : ad.link
-      : "Advertisement";
-    description = ad.link || "";
-    link = ad.link || "";
   }
 
   return (
     <div className="col-12 col-sm-6 col-md-4 col-xl-4 mb-4">
-      <Card sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      <Card sx={{ height: "100%", display: "flex", flexDirection: "column", position: "relative" }}>
         <CardMedia component="img" height="194" image={imageUrl} alt={title} />
         <CardContent sx={{ flexGrow: 1 }}>
           <Typography gutterBottom variant="h6" component="div" noWrap>
@@ -752,13 +746,14 @@ const AdCard: React.FC<{ ad: any }> = ({ ad }) => {
             {description}
           </Typography>
         </CardContent>
-        {link && (
-          <CardActions>
-            <Button size="small" href={link} target="_blank">
-              Learn More
-            </Button>
-          </CardActions>
-        )}
+        <CardActions sx={{ justifyContent: "flex-end" }}>
+          <IconButton size="small" onClick={onEdit} title="Edit Ad">
+            <EditIcon color="primary" />
+          </IconButton>
+          <IconButton size="small" onClick={onDelete} title="Delete Ad">
+            <DeleteIcon color="error" />
+          </IconButton>
+        </CardActions>
       </Card>
     </div>
   );
@@ -797,6 +792,8 @@ const AllNews: React.FC = () => {
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
+  const [openAdDeleteModal, setOpenAdDeleteModal] = useState(false);
+  const [adIdToDelete, setAdIdToDelete] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [activeCarouselStep, setActiveCarouselStep] = useState(0);
@@ -842,13 +839,11 @@ const AllNews: React.FC = () => {
         ...(isSearching && { query: query.trim() }),
       };
 
-      // 1. Fetch news (including ads with isAd: true)
       const newsResponse = await client.get(newsEndpoint, { params: newsParams });
       let allNewsData = isSearching ? newsResponse.data.content : newsResponse.data;
       allNewsData =
         allNewsData?.filter((item: NewsItem) => !isInTrash(item.id, "news")) || [];
 
-      // 2. Separate ads from regular news
       const adsData = allNewsData
         .filter((item: any) => item.isAd === true)
         .sort(
@@ -863,35 +858,24 @@ const AllNews: React.FC = () => {
       );
 
       // ============================================================
-      // FEED LOGIC:
-      //  - One ad after every 5 news items (AD_INTERVAL = 5)
-      //  - Maximum 3 ad slots total (AD_TOTAL_SLOTS = 3)
-      //  - If more than one ad exists, rotate between them
+      // WEB FEED LOGIC:
+      //  - Show ONE ad only, at the beginning (before first news)
+      //  - Do NOT repeat the ad after every 5 news (that's mobile only)
       // ============================================================
-      const AD_INTERVAL = 5;
-      const AD_TOTAL_SLOTS = 3;
-
       const combined: FeedItem[] = [];
-      let adSlotUsed = 0;
-      let adRotationIndex = 0;
 
+      // Insert first ad at the beginning (only once)
+      if (adsData.length > 0) {
+        combined.push({ ...adsData[0], isAd: true });
+      }
+
+      // Add all regular news (no ads injected)
       for (let i = 0; i < regularNews.length; i++) {
         combined.push(regularNews[i]);
-
-        if (
-          (i + 1) % AD_INTERVAL === 0 &&
-          adSlotUsed < AD_TOTAL_SLOTS &&
-          adsData.length > 0
-        ) {
-          const adToShow = adsData[adRotationIndex % adsData.length];
-          combined.push({ ...adToShow, isAd: true });
-          adSlotUsed++;
-          adRotationIndex++;
-        }
       }
 
       console.log(
-        `Total feed items: ${combined.length} | News: ${regularNews.length} | Ad slots used: ${adSlotUsed}/${AD_TOTAL_SLOTS}`
+        `Total feed items: ${combined.length} | News: ${regularNews.length} | Ads: ${adsData.length > 0 ? 1 : 0}`
       );
       setFeedItems(combined);
     } catch (error) {
@@ -966,6 +950,34 @@ const AllNews: React.FC = () => {
       });
     } else {
       navigate(`/news/create/${newsItem.id}`);
+    }
+  };
+
+  // ✅ Edit Ad (isAd: true)
+  const handleEditAd = (ad: any) => {
+    navigate(`/news/create/${ad.id}`, {
+      state: { isAd: true },
+    });
+  };
+
+  // ✅ Delete Ad
+  const handleDeleteAd = (ad: any) => {
+    setAdIdToDelete(ad.id);
+    setOpenAdDeleteModal(true);
+  };
+
+  const confirmDeleteAd = async () => {
+    setOpenAdDeleteModal(false);
+    setLoading(true);
+    try {
+      await client.delete(`news/${adIdToDelete}`);
+      toast.success("Ad deleted successfully");
+      await fetchData(queryParams.page, searchQuery);
+    } catch (error: any) {
+      console.error("Error deleting ad:", error);
+      toast.error("Failed to delete ad");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1432,6 +1444,17 @@ const AllNews: React.FC = () => {
         />
       )}
 
+      {openAdDeleteModal && (
+        <Modal
+          header="Delete Ad?"
+          isOpen={openAdDeleteModal}
+          toggleDialog={() => setOpenAdDeleteModal(false)}
+          action2={{ event: () => setOpenAdDeleteModal(false), label: "Cancel" }}
+          action1={{ event: confirmDeleteAd, label: "Delete" }}
+          title={""}
+        />
+      )}
+
       {loading ? (
         <div className="d-flex justify-content-center align-items-center p-5">
           <CircularProgress />
@@ -1440,7 +1463,14 @@ const AllNews: React.FC = () => {
         <div className="row">
           {feedItems.map((item, idx) => {
             if (item.isAd) {
-              return <AdCard key={`ad-${item.id}-${idx}`} ad={item} />;
+              return (
+                <AdCard
+                  key={`ad-${item.id}-${idx}`}
+                  ad={item}
+                  onEdit={() => handleEditAd(item)}
+                  onDelete={() => handleDeleteAd(item)}
+                />
+              );
             }
 
             const newsItem = item as NewsItem;
