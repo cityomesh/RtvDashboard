@@ -86,8 +86,11 @@ export const NewsListItem: React.FC<NewsListItemProps> = ({ newsItem, onReadMore
 
     const currentUser = getCurrentUser();
     const isAdminUser = currentUser?.role === "ADMIN";
-    const isOwner = currentUser?.username === (newsItem as any).createdBy;
-
+    const isOwner =
+    !!currentUser?.id &&
+    !!(newsItem as any)?.createdByUserId &&
+    String(currentUser.id) === String((newsItem as any).createdByUserId);
+    
     const showEditButton = isAdminUser || isOwner;
     const showDeleteButton = isAdminUser || isOwner;
 

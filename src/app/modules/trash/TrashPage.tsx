@@ -1,639 +1,347 @@
-
-// // src/app/modules/trash/TrashPage.tsx
-// import React, { useEffect, useState } from 'react';
-// import { useNavigate } from 'react-router-dom';
-// import { toast } from 'react-toastify';
-// import { PageTitle } from '../../../_metronic/layout/core';
-// import { KTIcon } from '../../../_metronic/helpers';
-// import { getTrashItems, restoreFromTrash, permanentDelete, TrashItem, ContentType } from '../service/trashService';
-// import { getCurrentUser } from '../auth/session';
-// import client from '../service/network';
-
-// const TrashPage: React.FC = () => {
-//   const [items, setItems] = useState<TrashItem[]>([]);
-//   const currentUser = getCurrentUser();
-//   const isAdmin = currentUser?.role === 'ADMIN';
-//   const currentUsername = currentUser?.username || '';
-//   const navigate = useNavigate();
-
-//   const loadTrash = () => {
-//     // ✅ Only show items that belong to the current user
-//     const allItems = getTrashItems();
-//     const filtered = allItems.filter(item => item.deletedBy === currentUsername);
-//     setItems(filtered);
-//   };
-
-//   useEffect(() => {
-//     loadTrash();
-//   }, []);
-
-//   // const handleRestore = async (item: TrashItem) => {
-//   //   try {
-//   //     const token = localStorage.getItem('token');
-//   //     const headers = { Authorization: `Bearer ${token}` };
-      
-//   //     switch (item.type) {
-//   //       case 'news':
-//   //         await client.post(`/news?notify=false`, item.data, { headers });
-//   //         break;
-//   //       case 'quiz':
-//   //         await client.post(`/quiz?notify=false`, item.data, { headers });
-//   //         break;
-//   //       case 'post':
-//   //         await client.post(`/post?notify=false`, item.data, { headers });
-//   //         break;
-//   //       case 'poll':
-//   //         await client.post(`/poll?notify=false`, item.data, { headers });
-//   //         break;
-//   //       case 'reel':
-//   //         await client.post(`/reels?notify=false`, item.data, { headers });
-//   //         break;
-//   //     }
-//   //     restoreFromTrash(item.id, item.type);
-//   //     toast.success(`${item.type} restored successfully!`);
-//   //     loadTrash();
-//   //     navigate(`/${item.type}s`);
-//   //   } catch (error) {
-//   //     console.error('Restore failed:', error);
-//   //     toast.error('Failed to restore item');
-//   //   }
-//   // };
-
-//   const handleRestore = async (item: TrashItem) => {
-//     try {
-//       const token = localStorage.getItem("token");
-//       const headers = {
-//         Authorization: `Bearer ${token}`,
-//       };
-
-//       const currentUser = getCurrentUser();
-//       const creator = currentUser?.username || "unknown";
-
-//       let response;
-
-//       switch (item.type) {
-//         case "news":
-//           response = await client.post(`/news?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("news_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("news_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "quiz":
-//           response = await client.post(`/quiz?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("quiz_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("quiz_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "post":
-//           response = await client.post(`/post?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("post_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("post_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "poll":
-//           response = await client.post(`/poll?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("poll_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("poll_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "reel":
-//           response = await client.post(`/reels?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("reel_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("reel_creators", JSON.stringify(creators));
-//           }
-//           break;
-//       }
-
-//       // remove from trash
-//       restoreFromTrash(item.id, item.type);
-
-//       toast.success(`${item.type} restored successfully!`);
-
-//       loadTrash();
-
-//       switch (item.type) {
-//         case "news":
-//           navigate("/news");
-//           break;
-
-//         case "quiz":
-//           navigate("/quiz");
-//           break;
-
-//         case "post":
-//           navigate("/posts");
-//           break;
-
-//         case "poll":
-//           navigate("/polls");
-//           break;
-
-//         case "reel":
-//           navigate("/reels");
-//           break;
-//       }
-//     } catch (error) {
-//       console.error("Restore failed:", error);
-//       toast.error("Failed to restore item");
-//     }
-//   };
-
-//   const handlePermanentDelete = (item: TrashItem) => {
-//     if (window.confirm(`Permanently delete this ${item.type}? This action cannot be undone.`)) {
-//       permanentDelete(item.id, item.type);
-//       toast.success(`${item.type} permanently deleted.`);
-//       loadTrash();
-//     }
-//   };
-
-//   const getTitle = (item: TrashItem): string => {
-//     switch (item.type) {
-//       case 'news': return item.data.title || 'Untitled News';
-//       case 'quiz': return item.data.questions?.[0]?.question || 'Untitled Quiz';
-//       case 'post': return item.data.title || 'Untitled Post';
-//       case 'poll': return item.data.question?.title || 'Untitled Poll';
-//       case 'reel': return item.data.title || 'Untitled Reel';
-//       default: return 'Item';
-//     }
-//   };
-
-//   return (
-//     <>
-//       <PageTitle description="" breadcrumbs={[]}>Trash</PageTitle>
-//       <div className="card mb-5 mb-xl-10">
-//         <div className="card-header border-0">
-//           <h3 className="fw-bolder m-0 my-5">Deleted Items (Trash)</h3>
-//         </div>
-//         <div className="card-body border-top p-9">
-//           {items.length === 0 ? (
-//             <p>Trash is empty. Deleted items will appear here.</p>
-//           ) : (
-//             <div className="table-responsive">
-//               <table className="table table-row-bordered table-row-gray-300 gy-5">
-//                 <thead>
-//                   <tr>
-//                     <th>Type</th>
-//                     <th>Title / Question</th>
-//                     <th>Deleted At</th>
-//                     <th>Actions</th>
-//                   </tr>
-//                 </thead>
-//                 <tbody>
-//                   {items.map((item) => (
-//                     <tr key={`${item.type}-${item.id}`}>
-//                       <td><span className="badge badge-light-primary">{item.type.toUpperCase()}</span></td>
-//                       <td>{getTitle(item)}</td>
-//                       <td>{new Date(item.deletedAt).toLocaleString()}</td>
-//                       <td>
-//                         <button className="btn btn-sm btn-icon btn-light me-2" onClick={() => handleRestore(item)} title="Restore">
-//                           <KTIcon iconName="arrow-left" className="fs-3 text-success" />
-//                         </button>
-//                         <button className="btn btn-sm btn-icon btn-light" onClick={() => handlePermanentDelete(item)} title="Permanently Delete">
-//                           <KTIcon iconName="trash" className="fs-3 text-danger" />
-//                         </button>
-//                       </td>
-//                     </tr>
-//                   ))}
-//                 </tbody>
-//               </table>
-//             </div>
-//           )}
-//         </div>
-//         <div className="card-footer d-flex justify-content-end py-6 px-9">
-//           <button className="btn btn-secondary" onClick={loadTrash}>Refresh</button>
-//         </div>
-//       </div>
-//     </>
-//   );
-// };
-
-// export default TrashPage;
-
-
-
-// // src/app/modules/trash/TrashPage.tsx
-// import React, { useEffect, useState } from 'react';
-// import { useNavigate } from 'react-router-dom';
-// import { toast } from 'react-toastify';
-// import { PageTitle } from '../../../_metronic/layout/core';
-// import { KTIcon } from '../../../_metronic/helpers';
-// import { getTrashItems, restoreFromTrash, permanentDelete, TrashItem, ContentType } from '../service/trashService';
-// import { getCurrentUser } from '../auth/session';
-// import client from '../service/network';
-
-// const TrashPage: React.FC = () => {
-//   const [items, setItems] = useState<TrashItem[]>([]);
-//   const currentUser = getCurrentUser();
-//   const isAdmin = currentUser?.role === 'ADMIN';
-//   const currentUsername = currentUser?.username || '';
-//   const navigate = useNavigate();
-
-//   const loadTrash = () => {
-//     const allItems = getTrashItems();
-//     // ✅ Admin sees ALL trash items; regular users see only their own deleted items
-//     const filtered = isAdmin 
-//       ? allItems 
-//       : allItems.filter(item => item.deletedBy === currentUsername);
-//     setItems(filtered);
-//   };
-
-//   useEffect(() => {
-//     loadTrash();
-//   }, []);
-
-//   const handleRestore = async (item: TrashItem) => {
-//     try {
-//       const token = localStorage.getItem("token");
-//       const headers = {
-//         Authorization: `Bearer ${token}`,
-//       };
-
-//       const currentUser = getCurrentUser();
-//       const creator = currentUser?.username || "unknown";
-
-//       let response;
-
-//       switch (item.type) {
-//         case "news":
-//           response = await client.post(`/news?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("news_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("news_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "quiz":
-//           response = await client.post(`/quiz?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("quiz_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("quiz_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "post":
-//           response = await client.post(`/post?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("post_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("post_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "poll":
-//           response = await client.post(`/poll?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("poll_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("poll_creators", JSON.stringify(creators));
-//           }
-//           break;
-
-//         case "reel":
-//           response = await client.post(`/reels?notify=false`, item.data, {
-//             headers,
-//           });
-
-//           if (response.data?.id) {
-//             const existing = localStorage.getItem("reel_creators");
-//             const creators = existing ? JSON.parse(existing) : {};
-//             creators[response.data.id] = creator;
-//             localStorage.setItem("reel_creators", JSON.stringify(creators));
-//           }
-//           break;
-//       }
-
-//       // remove from trash
-//       restoreFromTrash(item.id, item.type);
-
-//       toast.success(`${item.type} restored successfully!`);
-
-//       loadTrash();
-
-//       switch (item.type) {
-//         case "news":
-//           navigate("/news");
-//           break;
-
-//         case "quiz":
-//           navigate("/quiz");
-//           break;
-
-//         case "post":
-//           navigate("/posts");
-//           break;
-
-//         case "poll":
-//           navigate("/polls");
-//           break;
-
-//         case "reel":
-//           navigate("/reels");
-//           break;
-//       }
-//     } catch (error) {
-//       console.error("Restore failed:", error);
-//       toast.error("Failed to restore item");
-//     }
-//   };
-
-//   const handlePermanentDelete = (item: TrashItem) => {
-//     if (window.confirm(`Permanently delete this ${item.type}? This action cannot be undone.`)) {
-//       permanentDelete(item.id, item.type);
-//       toast.success(`${item.type} permanently deleted.`);
-//       loadTrash();
-//     }
-//   };
-
-//   const getTitle = (item: TrashItem): string => {
-//     switch (item.type) {
-//       case 'news': return item.data.title || 'Untitled News';
-//       case 'quiz': return item.data.questions?.[0]?.question || 'Untitled Quiz';
-//       case 'post': return item.data.title || 'Untitled Post';
-//       case 'poll': return item.data.question?.title || 'Untitled Poll';
-//       case 'reel': return item.data.title || 'Untitled Reel';
-//       default: return 'Item';
-//     }
-//   };
-
-//   return (
-//     <>
-//       <PageTitle description="" breadcrumbs={[]}>Trash</PageTitle>
-//       <div className="card mb-5 mb-xl-10">
-//         <div className="card-header border-0">
-//           <h3 className="fw-bolder m-0 my-5">Deleted Items (Trash)</h3>
-//         </div>
-//         <div className="card-body border-top p-9">
-//           {items.length === 0 ? (
-//             <p>Trash is empty. Deleted items will appear here.</p>
-//           ) : (
-//             <div className="table-responsive">
-//               <table className="table table-row-bordered table-row-gray-300 gy-5">
-//                 <thead>
-//                   <tr>
-//                     <th>Type</th>
-//                     <th>Title / Question</th>
-//                     <th>Deleted At</th>
-//                     <th>Actions</th>
-//                   </tr>
-//                 </thead>
-//                 <tbody>
-//                   {items.map((item) => (
-//                     <tr key={`${item.type}-${item.id}`}>
-//                       <td><span className="badge badge-light-primary">{item.type.toUpperCase()}</span></td>
-//                       <td>{getTitle(item)}</td>
-//                       <td>{new Date(item.deletedAt).toLocaleString()}</td>
-//                       <td>
-//                         <button className="btn btn-sm btn-icon btn-light me-2" onClick={() => handleRestore(item)} title="Restore">
-//                           <KTIcon iconName="arrow-left" className="fs-3 text-success" />
-//                         </button>
-//                         <button className="btn btn-sm btn-icon btn-light" onClick={() => handlePermanentDelete(item)} title="Permanently Delete">
-//                           <KTIcon iconName="trash" className="fs-3 text-danger" />
-//                         </button>
-//                       </td>
-//                     </tr>
-//                   ))}
-//                 </tbody>
-//               </table>
-//             </div>
-//           )}
-//         </div>
-//         <div className="card-footer d-flex justify-content-end py-6 px-9">
-//           <button className="btn btn-secondary" onClick={loadTrash}>Refresh</button>
-//         </div>
-//       </div>
-//     </>
-//   );
-// };
-
-// export default TrashPage;
-
-
-
-
-
-
-
-// src/app/modules/trash/TrashPage.tsx
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { PageTitle } from '../../../_metronic/layout/core';
-import { KTIcon } from '../../../_metronic/helpers';
-import { getTrashItems, restoreFromTrash, permanentDelete, hideFromUser, TrashItem } from '../service/trashService';
-import { getCurrentUser } from '../auth/session';
-import client from '../service/network';
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import { PageTitle } from "../../../_metronic/layout/core";
+import { KTIcon } from "../../../_metronic/helpers";
+import { getCurrentUser } from "../auth/session";
+import {
+  ContentType,
+  getTrash,
+  restoreFromTrash as restoreMongoTrash,
+  permanentlyDelete as purgeMongoTrash,
+} from "../service/draftTrashService";
+
+interface TrashRow {
+  id: string;
+  type: ContentType;
+  data: any;
+  deletedAt?: string;
+  deletedBy?: string;
+  createdBy?: string;
+}
+
+const CONTENT_TYPES: ContentType[] = [
+  "news",
+  "poll",
+  "post",
+  "quiz",
+  "reel",
+];
+
+const getRows = (response: any): any[] => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.content)) return response.content;
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response?.items)) return response.items;
+  return [];
+};
+
+const getItemTitle = (item: TrashRow): string => {
+  const data = item.data || {};
+
+  switch (item.type) {
+    case "news":
+      return data.title || "Untitled News";
+    case "poll":
+      return data.question?.title || "Untitled Poll";
+    case "post":
+      return data.title || "Untitled Post";
+    case "quiz":
+      return (
+        data.questions?.[0]?.question ||
+        data.title ||
+        "Untitled Quiz"
+      );
+    case "reel":
+      return data.title || data.description || "Untitled Reel";
+    default:
+      return "Untitled Item";
+  }
+};
+
+const getListRoute = (type: ContentType): string => {
+  switch (type) {
+    case "news": return "/news";
+    case "poll": return "/polls";
+    case "post": return "/posts";
+    case "quiz": return "/quiz";
+    case "reel": return "/reels";
+  }
+};
 
 const TrashPage: React.FC = () => {
-  const [items, setItems] = useState<TrashItem[]>([]);
+  const [items, setItems] = useState<TrashRow[]>([]);
+  const [filter, setFilter] = useState<"all" | ContentType>("all");
+  const [loading, setLoading] = useState(false);
+  const [workingId, setWorkingId] = useState<string | null>(null);
+
   const currentUser = getCurrentUser();
-  const isAdmin = currentUser?.role === 'ADMIN';
-  const currentUsername = currentUser?.username || '';
+  const isAdmin =
+    String(currentUser?.role || "").toUpperCase() === "ADMIN";
+
   const navigate = useNavigate();
 
-  const loadTrash = () => {
-    const allItems = getTrashItems();
-    let filtered = allItems;
-    if (!isAdmin) {
-      // Regular users: see only their own deleted items, excluding hidden ones
-      filtered = allItems.filter(item => 
-        item.deletedBy === currentUsername &&
-        !(item.hiddenForUsers && item.hiddenForUsers.includes(currentUsername))
+  const loadTrash = useCallback(async () => {
+    setLoading(true);
+
+    try {
+      const results = await Promise.all(
+        CONTENT_TYPES.map(async (type) => {
+          const response = await getTrash(type);
+          return { type, records: getRows(response) };
+        })
       );
+
+      const combined: TrashRow[] = [];
+
+      results.forEach(({ type, records }) => {
+        records.forEach((record: any) => {
+          const id = String(record?.id || record?._id || "");
+          if (!id) return;
+
+          combined.push({
+            id,
+            type,
+            data: record,
+            deletedAt: record.deletedAt || record.updatedAt,
+            deletedBy: record.deletedBy || record.createdBy,
+            createdBy: record.createdBy,
+          });
+        });
+      });
+
+      combined.sort((a, b) => {
+        const dateA = a.deletedAt
+          ? new Date(a.deletedAt).getTime()
+          : 0;
+        const dateB = b.deletedAt
+          ? new Date(b.deletedAt).getTime()
+          : 0;
+        return dateB - dateA;
+      });
+
+      setItems(combined);
+    } catch (error: any) {
+      console.error("MongoDB Trash loading failed:", error);
+      toast.error(
+        error?.response?.data?.message ||
+        "Failed to load Trash from server"
+      );
+    } finally {
+      setLoading(false);
     }
-    // Admin sees ALL items (no filter)
-    setItems(filtered);
-  };
+  }, []);
 
   useEffect(() => {
     loadTrash();
-  }, []);
+  }, [loadTrash]);
 
-  const handleRestore = async (item: TrashItem) => {
+  const handleRestore = async (item: TrashRow) => {
+    if (workingId) return;
+
+    setWorkingId(item.id);
+
     try {
-      const token = localStorage.getItem("token");
-      const headers = { Authorization: `Bearer ${token}` };
-      const currentUser = getCurrentUser();
-      const creator = currentUser?.username || "unknown";
-      let response;
+      await restoreMongoTrash(item.type, item.id);
 
-      switch (item.type) {
-        case "news":
-          response = await client.post(`/news?notify=false`, item.data, { headers });
-          if (response.data?.id) {
-            const existing = localStorage.getItem("news_creators");
-            const creators = existing ? JSON.parse(existing) : {};
-            creators[response.data.id] = creator;
-            localStorage.setItem("news_creators", JSON.stringify(creators));
-          }
-          break;
-        case "quiz":
-          response = await client.post(`/quiz?notify=false`, item.data, { headers });
-          if (response.data?.id) {
-            const existing = localStorage.getItem("quiz_creators");
-            const creators = existing ? JSON.parse(existing) : {};
-            creators[response.data.id] = creator;
-            localStorage.setItem("quiz_creators", JSON.stringify(creators));
-          }
-          break;
-        case "post":
-          response = await client.post(`/post?notify=false`, item.data, { headers });
-          if (response.data?.id) {
-            const existing = localStorage.getItem("post_creators");
-            const creators = existing ? JSON.parse(existing) : {};
-            creators[response.data.id] = creator;
-            localStorage.setItem("post_creators", JSON.stringify(creators));
-          }
-          break;
-        case "poll":
-          response = await client.post(`/poll?notify=false`, item.data, { headers });
-          if (response.data?.id) {
-            const existing = localStorage.getItem("poll_creators");
-            const creators = existing ? JSON.parse(existing) : {};
-            creators[response.data.id] = creator;
-            localStorage.setItem("poll_creators", JSON.stringify(creators));
-          }
-          break;
-        case "reel":
-          response = await client.post(`/reels?notify=false`, item.data, { headers });
-          if (response.data?.id) {
-            const existing = localStorage.getItem("reel_creators");
-            const creators = existing ? JSON.parse(existing) : {};
-            creators[response.data.id] = creator;
-            localStorage.setItem("reel_creators", JSON.stringify(creators));
-          }
-          break;
-      }
+      toast.success(
+        `${item.type.toUpperCase()} restored successfully!`
+      );
 
-      // Remove from trash (restore)
-      restoreFromTrash(item.id, item.type);
-      toast.success(`${item.type} restored successfully!`);
-      loadTrash();
-      // Navigate to the corresponding list page
-      switch (item.type) {
-        case "news": navigate("/news"); break;
-        case "quiz": navigate("/quiz"); break;
-        case "post": navigate("/posts"); break;
-        case "poll": navigate("/polls"); break;
-        case "reel": navigate("/reels"); break;
-      }
-    } catch (error) {
-      console.error("Restore failed:", error);
-      toast.error("Failed to restore item");
+      await loadTrash();
+      navigate(getListRoute(item.type));
+    } catch (error: any) {
+      console.error("MongoDB Trash restore failed:", error);
+      toast.error(
+        error?.response?.data?.message ||
+        "Failed to restore item"
+      );
+    } finally {
+      setWorkingId(null);
     }
   };
 
-  const handlePermanentDelete = (item: TrashItem) => {
-    if (window.confirm(`Permanently delete this ${item.type}? This action cannot be undone.`)) {
-      if (isAdmin) {
-        // Admin: truly delete from storage
-        permanentDelete(item.id, item.type);
-        toast.success(`${item.type} permanently deleted.`);
-      } else {
-        // Regular user: hide from their view only
-        hideFromUser(item.id, item.type, currentUsername);
-        toast.success(`${item.type} removed from your trash.`);
-      }
-      loadTrash();
+  const handlePermanentDelete = async (item: TrashRow) => {
+    if (!isAdmin) {
+      toast.error("Only Admin can permanently delete items.");
+      return;
+    }
+
+    if (workingId) return;
+
+    const confirmed = window.confirm(
+      `Permanently delete this ${item.type.toUpperCase()}? This cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setWorkingId(item.id);
+
+    try {
+      await purgeMongoTrash(item.type, item.id);
+
+      toast.success(
+        `${item.type.toUpperCase()} permanently deleted.`
+      );
+
+      await loadTrash();
+    } catch (error: any) {
+      console.error("MongoDB permanent delete failed:", error);
+      toast.error(
+        error?.response?.data?.message ||
+        "Failed to permanently delete item"
+      );
+    } finally {
+      setWorkingId(null);
     }
   };
 
-  const getTitle = (item: TrashItem): string => {
-    switch (item.type) {
-      case 'news': return item.data.title || 'Untitled News';
-      case 'quiz': return item.data.questions?.[0]?.question || 'Untitled Quiz';
-      case 'post': return item.data.title || 'Untitled Post';
-      case 'poll': return item.data.question?.title || 'Untitled Poll';
-      case 'reel': return item.data.title || 'Untitled Reel';
-      default: return 'Item';
-    }
-  };
+  const visibleItems =
+    filter === "all"
+      ? items
+      : items.filter((item) => item.type === filter);
 
   return (
     <>
-      <PageTitle description="" breadcrumbs={[]}>Trash</PageTitle>
+      <PageTitle description="" breadcrumbs={[]}>
+        Trash
+      </PageTitle>
+
       <div className="card mb-5 mb-xl-10">
-        <div className="card-header border-0">
-          <h3 className="fw-bolder m-0 my-5">Deleted Items (Trash)</h3>
+        <div className="card-header border-0 align-items-center">
+          <div>
+            <h3 className="fw-bolder m-0 my-5">
+              Deleted Items (Trash)
+            </h3>
+            <div className="text-muted fs-7">
+              MongoDB Trash records for News, Polls, Posts, Quizzes and Reels
+            </div>
+          </div>
+
+          <button
+            className="btn btn-sm btn-light-primary"
+            onClick={loadTrash}
+            disabled={loading}
+          >
+            <KTIcon iconName="arrows-circle" className="fs-4 me-1" />
+            Refresh
+          </button>
         </div>
+
         <div className="card-body border-top p-9">
-          {items.length === 0 ? (
-            <p>Trash is empty. Deleted items will appear here.</p>
+          <div className="d-flex flex-wrap gap-2 mb-7">
+            <button
+              className={`btn btn-sm ${
+                filter === "all"
+                  ? "btn-primary"
+                  : "btn-light"
+              }`}
+              onClick={() => setFilter("all")}
+            >
+              All ({items.length})
+            </button>
+
+            {CONTENT_TYPES.map((type) => {
+              const count = items.filter(
+                (item) => item.type === type
+              ).length;
+
+              return (
+                <button
+                  key={type}
+                  className={`btn btn-sm ${
+                    filter === type
+                      ? "btn-primary"
+                      : "btn-light"
+                  }`}
+                  onClick={() => setFilter(type)}
+                >
+                  {type.toUpperCase()} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {loading ? (
+            <div className="text-center py-10">
+              <span className="spinner-border spinner-border-sm me-2" />
+              Loading Trash from MongoDB...
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className="text-center text-muted py-10">
+              Trash is empty. Deleted items will appear here.
+            </div>
           ) : (
             <div className="table-responsive">
-              <table className="table table-row-bordered table-row-gray-300 gy-5">
+              <table className="table table-row-bordered table-row-gray-300 gy-5 align-middle">
                 <thead>
-                  <tr>
+                  <tr className="fw-bold text-muted">
                     <th>Type</th>
                     <th>Title / Question</th>
+                    <th>Created By</th>
                     <th>Deleted At</th>
-                    <th>Actions</th>
+                    <th className="text-end">Actions</th>
                   </tr>
                 </thead>
+
                 <tbody>
-                  {items.map((item) => (
+                  {visibleItems.map((item) => (
                     <tr key={`${item.type}-${item.id}`}>
-                      <td><span className="badge badge-light-primary">{item.type.toUpperCase()}</span></td>
-                      <td>{getTitle(item)}</td>
-                      <td>{new Date(item.deletedAt).toLocaleString()}</td>
                       <td>
-                        <button className="btn btn-sm btn-icon btn-light me-2" onClick={() => handleRestore(item)} title="Restore">
-                          <KTIcon iconName="arrow-left" className="fs-3 text-success" />
+                        <span className="badge badge-light-primary">
+                          {item.type.toUpperCase()}
+                        </span>
+                      </td>
+
+                      <td className="fw-semibold">
+                        {getItemTitle(item)}
+                      </td>
+
+                      <td>
+                        {item.createdBy || "-"}
+                      </td>
+
+                      <td>
+                        {item.deletedAt &&
+                        !Number.isNaN(new Date(item.deletedAt).getTime())
+                          ? new Date(item.deletedAt).toLocaleString()
+                          : "-"}
+                      </td>
+
+                      <td className="text-end">
+                        <button
+                          className="btn btn-sm btn-light-success me-2"
+                          onClick={() => handleRestore(item)}
+                          disabled={workingId !== null}
+                          title="Restore"
+                        >
+                          {workingId === item.id ? (
+                            <span className="spinner-border spinner-border-sm" />
+                          ) : (
+                            <>
+                              <KTIcon
+                                iconName="arrow-left"
+                                className="fs-4 me-1"
+                              />
+                              Restore
+                            </>
+                          )}
                         </button>
-                        <button className="btn btn-sm btn-icon btn-light" onClick={() => handlePermanentDelete(item)} title="Permanently Delete">
-                          <KTIcon iconName="trash" className="fs-3 text-danger" />
-                        </button>
+
+                        {isAdmin && (
+                          <button
+                            className="btn btn-sm btn-light-danger"
+                            onClick={() => handlePermanentDelete(item)}
+                            disabled={workingId !== null}
+                            title="Permanently Delete"
+                          >
+                            <KTIcon
+                              iconName="trash"
+                              className="fs-4 me-1"
+                            />
+                            Delete Permanently
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -641,9 +349,6 @@ const TrashPage: React.FC = () => {
               </table>
             </div>
           )}
-        </div>
-        <div className="card-footer d-flex justify-content-end py-6 px-9">
-          <button className="btn btn-secondary" onClick={loadTrash}>Refresh</button>
         </div>
       </div>
     </>

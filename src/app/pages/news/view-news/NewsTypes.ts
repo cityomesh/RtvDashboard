@@ -19,5 +19,6 @@ export interface NewsItem {
   storyCards: StoryCard[] | null;
   updatedAt: string;
   sourceUrl?: string;
+  createdByUserId?: string;
   tags?: string[];
 }

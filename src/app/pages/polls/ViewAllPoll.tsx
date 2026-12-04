@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { PageTitle } from "../../../_metronic/layout/core";
 import PollCard from "./PollCard";
 import { enqueueSnackbar } from "notistack";
-import client, { fetcher } from "../../modules/service/network";
+import { fetcher } from "../../modules/service/network";
 
 import NoData from "../../common/nodata/NoData";
 import useSWR, { mutate } from "swr";
@@ -13,7 +13,8 @@ import { toast } from "react-toastify";
 import Shimmer from "../../common/shimmer/Shimmer";
 import { MultipleDeleteModal } from "../../../_metronic/partials/widgets/modal/MultipleDeleteModal";
 import { isAdmin, getCurrentUser } from "../../modules/auth/session.ts";
-import { moveToTrash, isInTrash } from "../../modules/service/trashService";   // ✅ trash service
+import { isInTrash } from "../../modules/service/trashService";
+import { moveToTrash } from "../../modules/service/draftTrashService";   // ✅ trash service
 
 const ViewAllPoll = ()=>{
     const [polls, setPolls] = useState<any[] | null>([]);
@@ -90,7 +91,7 @@ const ViewAllPoll = ()=>{
         });
     };
 
-    // ✅ Batch delete – move each to trash, then API batch delete
+    // Move selected Polls to MongoDB Trash (soft delete).
     const deleteSelectedItems = async () => {
         if (selectedIds.size === 0) return;
 
@@ -100,43 +101,28 @@ const ViewAllPoll = ()=>{
             return;
         }
 
-        // 1. Move each selected poll to trash (localStorage)
         const pollsToDelete = polls?.filter(p => selectedIds.has(p.id)) || [];
-        for (const poll of pollsToDelete) {
-            moveToTrash({
-                id: poll.id,
-                type: 'poll',
-                data: poll,
-            }, currentUserObj.username);
-        }
 
-        // 2. Call batch delete API
         try {
-            const response = await client.delete('/polls/delete', {
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                data: { pollIds: Array.from(selectedIds) },
-            });
+            await Promise.all(
+                pollsToDelete.map(poll => moveToTrash("poll", String(poll.id)))
+            );
 
-            if (response.status === 200) {
-                // Update poll_creators mapping
-                const updatedCreators = { ...pollCreators };
-                selectedIds.forEach(id => { delete updatedCreators[id]; });
-                localStorage.setItem('poll_creators', JSON.stringify(updatedCreators));
-                setPollCreators(updatedCreators);
-                
-                setPolls((prevPosts) => prevPosts ? prevPosts.filter((item) => !selectedIds.has(item.id)) : null);
-                setSelectedIds(new Set());
-                toast.success("Selected polls moved to trash and deleted from server!");
-                mutate(`/polls?page=${pageIndex}&size=20&sort=createdAt,desc`);
-            } else {
-                throw new Error("Failed to delete selected items");
-            }
-        } catch (error) {
-            console.error("Error deleting selected items:", error);
-            toast.error("Error deleting selected items");
+            const updatedCreators = { ...pollCreators };
+            selectedIds.forEach(id => { delete updatedCreators[id]; });
+            localStorage.setItem("poll_creators", JSON.stringify(updatedCreators));
+            setPollCreators(updatedCreators);
+
+            setPolls(prev => prev
+                ? prev.filter(item => !selectedIds.has(item.id))
+                : null
+            );
             setSelectedIds(new Set());
+            toast.success("Selected Polls moved to Trash.");
+            mutate(buildUrl());
+        } catch (error) {
+            console.error("Error moving selected Polls to Trash:", error);
+            toast.error("Failed to move one or more Polls to Trash.");
         }
     };
 
@@ -198,17 +184,13 @@ const ViewAllPoll = ()=>{
                             <div className="w-100">
                                 <PollCard 
                                     poll={poll} 
-                                    // ✅ pass deletePoll as a function that moves to trash + API delete
                                     deletePoll={async (id: string) => {
-                                        const currentUserObj = getCurrentUser();
-                                        if (!currentUserObj) return;
-                                        moveToTrash({ id, type: 'poll', data: poll }, currentUserObj.username);
                                         try {
-                                            await client.delete(`poll/${id}`);
-                                            toast.success("Poll moved to trash and deleted from server!");
-                                            mutate(`/polls/feed?page=${pageIndex}&size=10`);
-                                        } catch(err) {
-                                            toast.error("Failed to delete poll");
+                                            await moveToTrash("poll", id);
+                                            toast.success("Poll moved to Trash successfully!");
+                                            mutate(`/polls/feed/search?page=${pageIndex}&size=10`);
+                                        } catch (err) {
+                                            toast.error("Failed to move poll to Trash");
                                         }
                                     }}
                                     showEdit={canEdit(poll.id)}

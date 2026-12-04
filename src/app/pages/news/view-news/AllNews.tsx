@@ -800,16 +800,6 @@ const AllNews: React.FC = () => {
 
   const adminUser = isAdmin();
   const currentUser = getCurrentUser();
-  const currentUsername = currentUser?.username || "";
-
-  const [newsCreators, setNewsCreators] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const stored = localStorage.getItem("news_creators");
-    if (stored) {
-      setNewsCreators(JSON.parse(stored));
-    }
-  }, []);
 
   const findDateTime = (timestamp: string): [string, string] => {
     if (!timestamp) return ["", ""];
@@ -935,8 +925,11 @@ const AllNews: React.FC = () => {
   const handleEdit = (newsItem: NewsItem) => {
     const currentUser = getCurrentUser();
     const isAdminUser = currentUser?.role === "ADMIN";
-    const isOwner = currentUser?.username === (newsItem as any)?.createdBy;
-
+    const isOwner =
+    !!currentUser?.id &&
+    !!newsItem.createdByUserId &&
+    String(currentUser.id) === String(newsItem.createdByUserId);
+    
     if (!isAdminUser && !isOwner) {
       toast.error("You can edit only your own news");
       return;
@@ -1001,8 +994,11 @@ const AllNews: React.FC = () => {
       return;
     }
 
-    const isOwner = currentUser.username === (deletedItem as any)?.createdBy;
-
+    const isOwner =
+    !!currentUser.id &&
+    !!(deletedItem as any)?.createdByUserId &&
+    String(currentUser.id) === String((deletedItem as any).createdByUserId);
+    
     if (!isAdminUser && !isOwner) {
       toast.error("You can delete only your own news articles");
       setOpenDeleteModal(false);
@@ -1477,7 +1473,10 @@ const AllNews: React.FC = () => {
             const currentUser = getCurrentUser();
             const isAdminUser = currentUser?.role === "ADMIN";
             const isOwner =
-              currentUser?.username === (newsItem as any)?.createdBy;
+              !!currentUser?.id &&
+              !!newsItem.createdByUserId &&
+            String(currentUser.id) === String(newsItem.createdByUserId);
+
             const showEditDelete = isAdminUser || isOwner;
 
             const commonProps = {

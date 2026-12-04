@@ -50,8 +50,8 @@ const Login: React.FC = () => {
 
   const formik = useFormik({
     initialValues: {
-      phoneNumber: 'rocky',
-      password: 'rawtv',
+      phoneNumber: '',
+      password: '',
     },
     validationSchema,
     onSubmit: async (values, { setSubmitting, setErrors }) => {
@@ -87,11 +87,11 @@ const Login: React.FC = () => {
           setToken(authToken);
           setAuth({ api_token: authToken });
           setCurrentUser({
+            id: userData.id ? String(userData.id) : undefined,
             username: userData.phoneNumber || userData.name || values.phoneNumber,
             role: role,
             name: userData.name || userData.phoneNumber || values.phoneNumber,
           });
-
           console.log('✅ Login success:', {
             username: userData.phoneNumber,
             role: role,
@@ -161,6 +161,7 @@ const Login: React.FC = () => {
             margin="normal"
             label="User name"
             name="phoneNumber"
+            autoComplete="username"
             value={formik.values.phoneNumber}
             onChange={formik.handleChange}
             onBlur={formik.handleBlur}
@@ -177,6 +178,7 @@ const Login: React.FC = () => {
             <OutlinedInput
               id="password"
               name="password"
+              autoComplete="current-password"
               type={showPassword ? 'text' : 'password'}
               value={formik.values.password}
               onChange={formik.handleChange}

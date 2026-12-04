@@ -1,6 +1,7 @@
 import client from "../service/network";
 
 export interface CurrentUser {
+  id?: string;
   username: string;
   role: string;
   name?: string;

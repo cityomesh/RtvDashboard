@@ -28,6 +28,13 @@
 // // MUI components for notification checkbox
 // import { Typography, FormControlLabel, Checkbox } from "@mui/material";
 // import { getCurrentUser } from "../../modules/auth/session.ts";
+import client from "../../modules/service/network.ts";
+import {
+  getDrafts,
+  saveDraft,
+  updateDraft,
+} from "../../modules/service/draftTrashService";
+
 
 // // ✅ Helper to get user‑specific drafts storage key
 // const getQuizDraftsStorageKey = (): string => {
@@ -676,40 +683,84 @@ const AddQuiz = () => {
     }
   }, [id, apiQuiz]);
 
-  // ✅ Load draft if draftId exists (and no id) – using user‑specific key
+  // Load MongoDB Draft first; retain localStorage fallback for legacy drafts.
   useEffect(() => {
-    if (!id && draftId) {
-      const key = getQuizDraftsStorageKey();
-      const stored = localStorage.getItem(key);
-      if (stored) {
-        const drafts: any[] = JSON.parse(stored);
-        const draft = drafts.find((d) => d.id === draftId);
-        if (draft) {
-          const draftData: IQuiz = {
-            questions: draft.questions,
-            status: draft.status,
-            rewardCoinsPerQuestion: draft.rewardCoinsPerQuestion,
-            quizType: draft.quizType || "",
-            updatedAt: draft.updatedAt,
-          };
-          setInitData(draftData);
-          setIsDraftMode(true);
-          setCurrentDraftId(draft.id);
-          setAutoSaveDraftId(draft.id); // remember for auto-save updates
-        } else {
-          setInitData(initQuizVal);
-          setIsDraftMode(false);
-          setCurrentDraftId(null);
-          setAutoSaveDraftId(null);
-        }
-      }
-    } else if (!id && !draftId) {
-      // New quiz
+    if (id) return;
+
+    if (!draftId) {
       setInitData(initQuizVal);
       setIsDraftMode(false);
       setCurrentDraftId(null);
       setAutoSaveDraftId(null);
+      return;
     }
+
+    let cancelled = false;
+
+    const loadDraft = async () => {
+      try {
+        const result = await getDrafts("quiz");
+        const drafts = Array.isArray(result)
+          ? result
+          : Array.isArray(result?.content)
+          ? result.content
+          : [];
+
+        const draft = drafts.find(
+          (item: any) => String(item.id || item._id) === draftId
+        );
+
+        if (draft) {
+          if (!cancelled) {
+            setInitData({
+              questions: draft.questions || [],
+              status: draft.status || "",
+              rewardCoinsPerQuestion: draft.rewardCoinsPerQuestion ?? 0,
+              quizType: draft.quizType || "",
+              updatedAt: draft.updatedAt,
+            });
+            const savedId = String(draft.id || draft._id);
+            setIsDraftMode(true);
+            setCurrentDraftId(savedId);
+            setAutoSaveDraftId(savedId);
+          }
+          return;
+        }
+      } catch (error) {
+        console.error("MongoDB Quiz Draft load failed:", error);
+      }
+
+      // Preserve support for old localStorage Drafts.
+      try {
+        const key = getQuizDraftsStorageKey();
+        const stored = localStorage.getItem(key);
+        const drafts: any[] = stored ? JSON.parse(stored) : [];
+        const draft = drafts.find((item) => item.id === draftId);
+
+        if (draft && !cancelled) {
+          setInitData({
+            questions: draft.questions || [],
+            status: draft.status || "",
+            rewardCoinsPerQuestion: draft.rewardCoinsPerQuestion ?? 0,
+            quizType: draft.quizType || "",
+            updatedAt: draft.updatedAt,
+          });
+          setIsDraftMode(true);
+          setCurrentDraftId(draft.id);
+          setAutoSaveDraftId(null);
+        } else if (!cancelled) {
+          toast.error("Quiz Draft not found.");
+        }
+      } catch (error) {
+        console.error("Legacy Quiz Draft load failed:", error);
+        if (!cancelled) toast.error("Unable to load Quiz Draft.");
+      }
+    };
+
+    loadDraft();
+    return () => {
+      cancelled = true;
+    };
   }, [id, draftId]);
 
   useEffect(() => {
@@ -721,98 +772,72 @@ const AddQuiz = () => {
     };
   }, [id, draftId]);
 
-  // ========== Auto‑save function (called from inside Formik render) ==========
-  const autoSaveDraft = (values: IQuiz) => {
+  // Auto-save Quiz Draft to MongoDB.
+  const autoSaveDraft = async (values: IQuiz) => {
+    if (isAutoSaving) return;
+
     try {
-      const currentUser = getCurrentUser();
-      if (!currentUser) return; // silently fail
-
-      const key = getQuizDraftsStorageKey();
-      let existingDrafts = localStorage.getItem(key);
-      let drafts: any[] = existingDrafts ? JSON.parse(existingDrafts) : [];
-
-      let targetId = autoSaveDraftId;
-
-      if (targetId) {
-        const index = drafts.findIndex((d) => d.id === targetId);
-        if (index !== -1) {
-          drafts[index] = {
-            ...drafts[index],
-            ...values,
-            updatedAt: new Date().toISOString(),
-          };
-        } else {
-          targetId = null;
-        }
-      }
-
-      if (!targetId) {
-        const newDraftId = `quiz_draft_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
-        const newDraft = {
-          id: newDraftId,
-          ...values,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        drafts.push(newDraft);
-        setAutoSaveDraftId(newDraftId);
-      }
-
-      localStorage.setItem(key, JSON.stringify(drafts));
       setIsAutoSaving(true);
-      toast.info("Draft auto-saved", { autoClose: 1000, hideProgressBar: true });
-      setTimeout(() => setIsAutoSaving(false), 1500);
+
+      const payload = {
+        questions: values.questions || [],
+        status: values.status || null,
+        rewardCoinsPerQuestion: values.rewardCoinsPerQuestion,
+      };
+
+      const targetId = autoSaveDraftId || currentDraftId;
+      const saved = targetId
+        ? await updateDraft("quiz", targetId, payload)
+        : await saveDraft("quiz", payload);
+
+      const savedId = String(saved?.id || saved?._id || targetId || "");
+      if (savedId) {
+        setAutoSaveDraftId(savedId);
+        setCurrentDraftId(savedId);
+        setIsDraftMode(true);
+      }
     } catch (error) {
-      console.error("Auto-save failed:", error);
+      console.error("Quiz MongoDB auto-save failed:", error);
+      toast.error("Quiz Draft auto-save failed.");
+    } finally {
+      setIsAutoSaving(false);
     }
   };
 
-  // ✅ Save draft to user‑specific localStorage (create or update) – manual save
-  const saveQuizDraftLocally = (values: IQuiz) => {
-    // Clear auto-save timer
-    if (autoSaveTimer.current) {
-      clearTimeout(autoSaveTimer.current);
-    }
+  // Save or update Quiz Draft in MongoDB.
+  const saveQuizDraftLocally = async (values: IQuiz) => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
 
     try {
-      const key = getQuizDraftsStorageKey();
-      let existingDrafts = localStorage.getItem(key);
-      let drafts: any[] = existingDrafts ? JSON.parse(existingDrafts) : [];
+      setLoading(true);
 
-      let targetDraftId = currentDraftId || autoSaveDraftId;
+      const payload = {
+        questions: values.questions || [],
+        status: values.status || null,
+        rewardCoinsPerQuestion: values.rewardCoinsPerQuestion,
+      };
 
-      if (targetDraftId) {
-        const index = drafts.findIndex((d) => d.id === targetDraftId);
-        if (index !== -1) {
-          drafts[index] = {
-            ...drafts[index],
-            ...values,
-            updatedAt: new Date().toISOString(),
-          };
-          toast.success("Draft updated successfully!");
-        } else {
-          targetDraftId = null;
-        }
-      }
+      const targetId = currentDraftId || autoSaveDraftId;
+      const saved = targetId
+        ? await updateDraft("quiz", targetId, payload)
+        : await saveDraft("quiz", payload);
 
-      if (!targetDraftId) {
-        const newDraftId = `quiz_draft_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
-        const newDraft = {
-          id: newDraftId,
-          ...values,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        drafts.push(newDraft);
-        setAutoSaveDraftId(newDraftId);
-        toast.success("Draft saved locally!");
-      }
+      const savedId = String(saved?.id || saved?._id || targetId || "");
+      if (!savedId) throw new Error("Draft API did not return a Quiz ID.");
 
-      localStorage.setItem(key, JSON.stringify(drafts));
+      setCurrentDraftId(savedId);
+      setAutoSaveDraftId(savedId);
+      setIsDraftMode(true);
+
+      toast.success(targetId
+        ? "Quiz Draft updated in server!"
+        : "Quiz Draft saved to server!");
       navigate("/quiz/drafts");
     } catch (error) {
-      console.error(error);
-      toast.error("Failed to save quiz draft.");
+      console.error("Quiz Draft save failed:", error);
+      toast.error("Failed to save Quiz Draft to server.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -834,6 +859,35 @@ const AddQuiz = () => {
         })),
       })),
     };
+
+    // Publish MongoDB Draft using its existing ID; do not create a duplicate.
+    if (draftIdToDelete && /^[a-f\\d]{24}$/i.test(draftIdToDelete)) {
+      try {
+        const response = await client.put(
+          `/content/quiz/drafts/${encodeURIComponent(draftIdToDelete)}/publish?notify=${sendNotification ? "true" : "false"}`,
+          payload
+        );
+
+        const publishedId = response.data?.id || draftIdToDelete;
+        const currentUser = getCurrentUser();
+        const creator = currentUser?.username || "unknown";
+        const existing = localStorage.getItem("quiz_creators");
+        const creators = existing ? JSON.parse(existing) : {};
+        creators[publishedId] = creator;
+        localStorage.setItem("quiz_creators", JSON.stringify(creators));
+
+        toast.success("Quiz Draft published successfully!");
+        navigate("/quiz");
+      } catch (error: any) {
+        console.error("Quiz Draft publish failed:", error);
+        toast.error(
+          error?.response?.data?.message || "Failed to publish Quiz Draft."
+        );
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     const notifyParam = sendNotification ? "true" : "false";
 
@@ -917,7 +971,7 @@ const AddQuiz = () => {
             enableReinitialize={true}
             onSubmit={(values) => {
               if (isDraftMode && currentDraftId) {
-                publishQuiz(values, currentDraftId);
+                publishQuiz(values, currentDraftId || autoSaveDraftId);
               } else if (id) {
                 publishQuiz(values, null);
               } else {

@@ -28,7 +28,9 @@ export const SimpleNewsCard: React.FC<SimpleNewsCardProps> = ({
   const isAdminUser = currentUser?.role === "ADMIN";
 
   const isOwner =
-    currentUser?.username === (newsItem as any)?.createdBy;
+  !!currentUser?.id &&
+  !!(newsItem as any)?.createdByUserId &&
+  String(currentUser.id) === String((newsItem as any).createdByUserId);
 
   // Admin OR Owner can edit
   const showEditButton = isAdminUser || isOwner;
